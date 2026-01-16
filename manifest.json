@@ -1,0 +1,17 @@
+{
+  "manifest_version": 3,
+  "name": "Trends 词根观察",
+  "version": "0.1.0",
+  "description": "Google Trends 词根观察（最小 MVP）：记录 7 天相关词，对比后转正为关键词根。",
+  "permissions": ["storage", "sidePanel"],
+  "action": {
+    "default_title": "Trends 词根观察"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "sidepanel.html"
+  }
+}
+

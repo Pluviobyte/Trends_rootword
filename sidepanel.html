@@ -1,0 +1,313 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Trends 词根观察</title>
+    <link rel="stylesheet" href="sidepanel.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="tabs" role="tablist" aria-label="功能选项">
+        <button class="tab is-active" type="button" data-tab="batch" role="tab" aria-selected="true">
+          批量查看
+        </button>
+        <button class="tab" type="button" data-tab="analysis" role="tab" aria-selected="false">
+          词义分析
+        </button>
+        <button class="tab" type="button" data-tab="records" role="tab" aria-selected="false">
+          词根记录
+        </button>
+        <button id="settingsBtn" class="tool-btn" type="button" title="设置">⚙</button>
+      </div>
+    </header>
+
+    <div id="settingsModal" class="modal" hidden>
+      <div class="modal-content">
+        <div class="modal-header">
+          <span>查询设置</span>
+          <button id="closeSettings" class="close-btn" type="button">✕</button>
+        </div>
+        <div class="modal-body">
+          <label class="checkbox-label">
+            <input type="checkbox" id="useCompare" checked />
+            <span>与 GPTs 对比</span>
+          </label>
+        </div>
+        <div class="modal-footer">
+          <button id="saveSettings" class="btn" type="button">保存</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="historyModal" class="modal" hidden>
+      <div class="modal-content modal-large">
+        <div class="modal-header">
+          <span id="historyModalTitle">词汇历史</span>
+          <button id="closeHistory" class="close-btn" type="button">✕</button>
+        </div>
+        <div class="modal-body">
+          <div class="history-actions">
+            <label class="btn upload-btn">
+              + 上传截图
+              <input type="file" id="historyImageInput" accept="image/*" hidden />
+            </label>
+            <span class="paste-hint">或按 Ctrl+V 粘贴</span>
+          </div>
+          <div id="historyList" class="history-list"></div>
+          <div id="historyEmpty" class="empty-state">
+            <p class="empty-text">暂无历史记录</p>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button id="historyToStar" class="btn-secondary" type="button">收藏此词汇</button>
+          <button id="historyToRoot" class="btn" type="button">设为词根</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="imagePreviewModal" class="modal" hidden>
+      <div class="modal-content modal-image">
+        <button id="closeImagePreview" class="close-btn image-close" type="button">✕</button>
+        <img id="previewImage" class="preview-image" src="" alt="截图预览" />
+      </div>
+    </div>
+
+    <main class="main">
+      <div id="batchView" class="view">
+        <div class="control-row">
+          <label class="control-label">时间范围:</label>
+          <select id="batchTimeRange" class="control-select">
+            <option value="now 1-d">过去1天</option>
+            <option value="now 7-d" selected>过去7天</option>
+            <option value="today 1-m">过去30天</option>
+            <option value="today 3-m">过去90天</option>
+            <option value="today 12-m">过去12个月</option>
+          </select>
+        </div>
+        
+        <div class="control-row">
+          <label class="control-label">地理范围:</label>
+          <select id="batchGeoRange" class="control-select">
+            <option value="" selected>全球</option>
+            <option value="US">美国</option>
+            <option value="GB">英国</option>
+            <option value="DE">德国</option>
+            <option value="JP">日本</option>
+            <option value="KR">韩国</option>
+          </select>
+        </div>
+        
+        <div class="control-row">
+          <label class="control-label">打开链接:</label>
+          <span class="control-text">打开从</span>
+          <input id="batchStartIndex" type="number" class="control-input-small" value="0" min="0" />
+          <span class="control-text">开始的</span>
+          <input id="batchLinkCount" type="number" class="control-input-small" value="5" min="1" />
+          <span class="control-text">个链接</span>
+          <button id="refreshBatchCount" class="refresh-btn" type="button" title="刷新">↻</button>
+        </div>
+        
+        <button id="openBatchLinks" class="open-links-btn full-width" type="button">打开链接</button>
+
+        <div class="section">
+          <div class="section-header">
+            <span class="section-title">分析词汇</span>
+            <button id="addBatchKeyword" class="add-btn" type="button" title="添加">+</button>
+          </div>
+          <div id="batchKeywordInput" class="input-row" hidden>
+            <input type="text" class="inline-input" placeholder="输入词汇" />
+            <button class="save-inline" type="button">保存</button>
+            <button class="cancel-inline" type="button">取消</button>
+          </div>
+          <div class="batch-table" hidden>
+            <div class="batch-table-header">
+              <span class="col-index">序号</span>
+              <span class="col-keyword">词汇</span>
+              <span class="col-actions">操作</span>
+            </div>
+            <ul id="batchKeywordList" class="batch-list"></ul>
+          </div>
+          <div id="batchKeywordEmpty" class="empty-state">
+            <p class="empty-text">暂无分析词汇</p>
+          </div>
+        </div>
+      </div>
+
+      <div id="analysisView" class="view" hidden>
+        <div class="analysis-input-section">
+          <input id="analysisInput" type="text" class="analysis-input" placeholder="输入词汇" />
+        </div>
+        
+        <button id="analyzeBtn" class="analyze-btn full-width" type="button">分析</button>
+        
+        <div id="analysisResults" hidden>
+          <div class="analysis-tabs-simple">
+            <button class="analysis-tab-simple active" data-source="google">Google</button>
+            <button class="analysis-tab-simple" data-source="time">Time</button>
+            <button class="analysis-tab-simple" data-source="geo">Geo</button>
+            <button class="analysis-tab-simple" data-source="bing">Bing</button>
+            <button class="analysis-tab-simple" data-source="domains">Domains</button>
+            <button class="analysis-tab-simple" data-source="ahrefs">Ahrefs</button>
+          </div>
+          
+          <div class="analysis-results">
+            <div class="iframe-container">
+              <button id="jumpBtn" class="jump-btn" type="button">跳转</button>
+              <iframe id="analysisFrame" frameborder="0"></iframe>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div id="recordsView" class="view" hidden>
+        <div class="section">
+          <div class="section-header">
+            <span class="section-title">词根</span>
+            <button id="addRootRecord" class="add-btn" type="button" title="添加">+</button>
+          </div>
+          <div id="rootInputRecord" class="input-row" hidden>
+            <input type="text" class="inline-input" placeholder="输入词根" />
+            <button class="save-inline" type="button">保存</button>
+            <button class="cancel-inline" type="button">取消</button>
+          </div>
+          <ul id="rootListRecord" class="keyword-list"></ul>
+          <div id="rootEmptyRecord" class="empty-state" hidden>
+            <p class="empty-text">暂无词根</p>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-header">
+            <span class="section-title">收藏关键词</span>
+            <button id="addKeywordRecord" class="add-btn" type="button" title="添加">+</button>
+          </div>
+          <div id="keywordInputRecord" class="input-row" hidden>
+            <input type="text" class="inline-input" placeholder="输入关键词" />
+            <button class="save-inline" type="button">保存</button>
+            <button class="cancel-inline" type="button">取消</button>
+          </div>
+          <ul id="keywordListRecord" class="keyword-list"></ul>
+          <div id="keywordEmptyRecord" class="empty-state" hidden>
+            <p class="empty-text">暂无收藏关键词</p>
+          </div>
+        </div>
+
+        <div class="section">
+          <div class="section-header">
+            <span class="section-title">分析记录</span>
+            <button id="clearRecords" class="text-btn" type="button">清空记录</button>
+          </div>
+          <div class="records-table">
+            <div class="table-header">
+              <span class="col-keyword">对比关键词</span>
+              <span class="col-time">分析时间</span>
+              <span class="col-actions">操作</span>
+            </div>
+            <ul id="recordsList" class="records-list"></ul>
+          </div>
+          <div id="recordsEmpty" class="empty-state" hidden>
+            <p class="empty-text">暂无分析记录</p>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <template id="keywordItemTpl">
+      <li class="keyword-item" draggable="true">
+        <button class="drag-handle" type="button">☰</button>
+        <span class="keyword-text"></span>
+        <div class="keyword-actions">
+          <button class="icon-btn search" type="button" title="查询">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="M21 21l-4.35-4.35"></path>
+            </svg>
+          </button>
+          <button class="icon-btn star" type="button" title="收藏">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
+            </svg>
+          </button>
+          <button class="icon-btn clover" type="button" title="词根">
+            <svg width="16" height="16" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M25.666,29.135C25.587,28.939,23.639,24.36,16,24.36c-7.638,0-9.587,4.579-9.666,4.774l-0.668-0.269c0.084-0.21,2.123-5.078,9.975-5.223V16.36H13c-4.127,0-7.36-3.233-7.36-7.36V6c0-0.199,0.161-0.36,0.36-0.36h3c2.965,0,5.468,1.668,6.643,4.138C15.756,5.757,18.947,2.64,23,2.64h3c0.199,0,0.36,0.161,0.36,0.36v3c0,4.127-3.233,7.36-7.36,7.36h-2.64v10.284c7.852,0.145,9.89,5.013,9.974,5.223L25.666,29.135z M6.36,6.36V9c0,3.723,2.917,6.64,6.64,6.64h2.131l-5.385-5.386l0.509-0.509l5.386,5.385V13c0-3.723-2.917-6.64-6.64-6.64H6.36z M16.869,12.64H19c3.724,0,6.64-2.917,6.64-6.64V3.36H23c-3.724,0-6.64,2.917-6.64,6.64v2.131l5.385-5.385l0.51,0.509L16.869,12.64z"></path>
+            </svg>
+          </button>
+          <button class="icon-btn del" type="button" title="删除">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 6h18"></path>
+              <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6"></path>
+              <path d="M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2"></path>
+            </svg>
+          </button>
+        </div>
+      </li>
+    </template>
+
+    <template id="batchItemTpl">
+      <li class="batch-item">
+        <span class="batch-index"></span>
+        <span class="batch-keyword clickable"></span>
+        <div class="batch-actions">
+          <button class="icon-btn history" type="button" title="词汇历史">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M22 12h-2.48a2 2 0 0 0-1.93 1.46l-2.35 8.36a.25.25 0 0 1-.48 0L9.24 2.18a.25.25 0 0 0-.48 0l-2.35 8.36A2 2 0 0 1 4.49 12H2"></path>
+            </svg>
+          </button>
+          <button class="icon-btn star" type="button" title="收藏">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
+            </svg>
+          </button>
+          <button class="icon-btn clover" type="button" title="词根">
+            <svg width="16" height="16" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M25.666,29.135C25.587,28.939,23.639,24.36,16,24.36c-7.638,0-9.587,4.579-9.666,4.774l-0.668-0.269c0.084-0.21,2.123-5.078,9.975-5.223V16.36H13c-4.127,0-7.36-3.233-7.36-7.36V6c0-0.199,0.161-0.36,0.36-0.36h3c2.965,0,5.468,1.668,6.643,4.138C15.756,5.757,18.947,2.64,23,2.64h3c0.199,0,0.36,0.161,0.36,0.36v3c0,4.127-3.233,7.36-7.36,7.36h-2.64v10.284c7.852,0.145,9.89,5.013,9.974,5.223L25.666,29.135z M6.36,6.36V9c0,3.723,2.917,6.64,6.64,6.64h2.131l-5.385-5.386l0.509-0.509l5.386,5.385V13c0-3.723-2.917-6.64-6.64-6.64H6.36z M16.869,12.64H19c3.724,0,6.64-2.917,6.64-6.64V3.36H23c-3.724,0-6.64,2.917-6.64,6.64v2.131l5.385-5.385l0.51,0.509L16.869,12.64z"></path>
+            </svg>
+          </button>
+          <button class="icon-btn del" type="button" title="删除">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 6h18"></path>
+              <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6"></path>
+              <path d="M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2"></path>
+            </svg>
+          </button>
+        </div>
+      </li>
+    </template>
+
+    <template id="recordItemTpl">
+      <li class="record-item">
+        <span class="record-keyword"></span>
+        <span class="record-time"></span>
+        <div class="record-actions">
+          <button class="icon-btn star" type="button" title="收藏">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.813 15.904 9 18.75l-.813-2.846a4.5 4.5 0 0 0-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 0 0 3.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 0 0 3.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 0 0-3.09 3.09ZM18.259 8.715 18 9.75l-.259-1.035a3.375 3.375 0 0 0-2.455-2.456L14.25 6l1.036-.259a3.375 3.375 0 0 0 2.455-2.456L18 2.25l.259 1.035a3.375 3.375 0 0 0 2.456 2.456L21.75 6l-1.035.259a3.375 3.375 0 0 0-2.456 2.456ZM16.894 20.567 16.5 21.75l-.394-1.183a2.25 2.25 0 0 0-1.423-1.423L13.5 18.75l1.183-.394a2.25 2.25 0 0 0 1.423-1.423l.394-1.183.394 1.183a2.25 2.25 0 0 0 1.423 1.423l1.183.394-1.183.394a2.25 2.25 0 0 0-1.423 1.423Z"></path>
+            </svg>
+          </button>
+          <button class="icon-btn open" type="button" title="打开">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <circle cx="11" cy="11" r="8"></circle>
+              <path d="M21 21l-4.35-4.35"></path>
+            </svg>
+          </button>
+          <button class="icon-btn clover" type="button" title="词根">
+            <svg width="16" height="16" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="1.5">
+              <path d="M25.666,29.135C25.587,28.939,23.639,24.36,16,24.36c-7.638,0-9.587,4.579-9.666,4.774l-0.668-0.269c0.084-0.21,2.123-5.078,9.975-5.223V16.36H13c-4.127,0-7.36-3.233-7.36-7.36V6c0-0.199,0.161-0.36,0.36-0.36h3c2.965,0,5.468,1.668,6.643,4.138C15.756,5.757,18.947,2.64,23,2.64h3c0.199,0,0.36,0.161,0.36,0.36v3c0,4.127-3.233,7.36-7.36,7.36h-2.64v10.284c7.852,0.145,9.89,5.013,9.974,5.223L25.666,29.135z M6.36,6.36V9c0,3.723,2.917,6.64,6.64,6.64h2.131l-5.385-5.386l0.509-0.509l5.386,5.385V13c0-3.723-2.917-6.64-6.64-6.64H6.36z M16.869,12.64H19c3.724,0,6.64-2.917,6.64-6.64V3.36H23c-3.724,0-6.64,2.917-6.64,6.64v2.131l5.385-5.385l0.51,0.509L16.869,12.64z"></path>
+            </svg>
+          </button>
+          <button class="icon-btn del" type="button" title="删除">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <path d="M3 6h18"></path>
+              <path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6"></path>
+              <path d="M8 6V4a2 2 0 012-2h4a2 2 0 012 2v2"></path>
+            </svg>
+          </button>
+        </div>
+      </li>
+    </template>
+
+    <script src="sidepanel.js"></script>
+  </body>
+</html>
