@@ -3,11 +3,13 @@ const SETTINGS_KEY = "trendsbar:settings:v1";
 
 const state = {
   tab: "batch",
+  batchType: "single", // "single" 或 "group"
   data: {
     roots: [],
     keywords: [],
     records: [],
     batchKeywords: [],
+    batchKeywordGroups: [],
     keywordHistory: {}
   },
   settings: {
@@ -48,6 +50,9 @@ async function load() {
       if (!state.data.keywordHistory) {
         state.data.keywordHistory = {};
       }
+      if (!state.data.batchKeywordGroups) {
+        state.data.batchKeywordGroups = [];
+      }
     }
     if (res[SETTINGS_KEY]) {
       state.settings = { ...state.settings, ...res[SETTINGS_KEY] };
@@ -78,8 +83,7 @@ function setTab(tab) {
   document.getElementById("recordsView").hidden = tab !== "records";
   
   if (tab === "batch") {
-    renderRoots();
-    renderKeywords();
+    render();
   } else if (tab === "records") {
     renderRootsRecord();
     renderKeywordsRecord();
@@ -166,7 +170,28 @@ function openGoogleTrends(keyword) {
   
   chrome.tabs.create({ url });
   
-  // 添加到记�?  addRecord(keyword);
+  // 添加到记录
+  addRecord(keyword);
+}
+
+function openGoogleTrendsGroup(keywords) {
+  // keywords 是一个数组，最多5个词汇
+  const timeRange = encodeURIComponent(state.settings.timeRange);
+  const geo = state.settings.geoRange;
+  
+  let url = `https://trends.google.com/trends/explore?date=${timeRange}`;
+  if (geo) {
+    url += `&geo=${geo}`;
+  }
+  
+  // 将所有词汇用逗号连接
+  const encodedKeywords = keywords.map(k => encodeURIComponent(k)).join(",");
+  url += `&q=${encodedKeywords}`;
+  
+  chrome.tabs.create({ url });
+  
+  // 添加到记录（记录整个组）
+  addRecord(keywords.join(", "));
 }
 
 function addRecord(keyword) {
@@ -209,6 +234,7 @@ async function copyToClipboard(text) {
 function render() {
   if (state.tab === "batch") {
     renderBatchKeywords();
+    renderBatchGroups();
     updateBatchCount();
   } else if (state.tab === "records") {
     renderRootsRecord();
@@ -220,7 +246,7 @@ function render() {
 function renderBatchKeywords() {
   const list = document.getElementById("batchKeywordList");
   const emptyState = document.getElementById("batchKeywordEmpty");
-  const table = document.querySelector("#batchView .batch-table");
+  const table = document.querySelector("#batchSingleContent .batch-table");
   list.innerHTML = "";
   
   if (state.data.batchKeywords.length === 0) {
@@ -297,6 +323,47 @@ function renderBatchKeywords() {
   });
 }
 
+function renderBatchGroups() {
+  const list = document.getElementById("batchGroupList");
+  const emptyState = document.getElementById("batchGroupEmpty");
+  const table = document.querySelector("#batchGroupContent .batch-table");
+  list.innerHTML = "";
+  
+  if (state.data.batchKeywordGroups.length === 0) {
+    if (table) table.hidden = true;
+    emptyState.hidden = false;
+    return;
+  }
+  
+  if (table) table.hidden = false;
+  emptyState.hidden = true;
+  const tpl = document.getElementById("batchGroupItemTpl");
+  
+  state.data.batchKeywordGroups.forEach((item, index) => {
+    const node = tpl.content.firstElementChild.cloneNode(true);
+    node.querySelector(".batch-index").textContent = `${index + 1}`;
+    
+    const keywordEl = node.querySelector(".batch-keyword");
+    keywordEl.textContent = item.keywords.join(", ");
+    // 点击词汇组打开 Google Trends 对比
+    keywordEl.addEventListener("click", () => {
+      openGoogleTrendsGroup(item.keywords);
+    });
+    
+    node.querySelector(".del").addEventListener("click", () => {
+      state.data.batchKeywordGroups = state.data.batchKeywordGroups.filter(k => k.id !== item.id);
+      save();
+      render();
+    });
+    
+    list.appendChild(node);
+  });
+}
+
+function updateBatchCount() {
+  // 按钮文字固定为"打开链接"
+}
+
 function renderRootsRecord() {
   const list = document.getElementById("rootListRecord");
   const emptyState = document.getElementById("rootEmptyRecord");
@@ -329,7 +396,8 @@ function renderRootsRecord() {
         starBtn.classList.add("active");
       }
       save();
-      render();
+      renderRootsRecord();
+      renderKeywordsRecord();
     });
     
     node.querySelector(".search").addEventListener("click", () => {
@@ -343,20 +411,18 @@ function renderRootsRecord() {
       // 点击取消词根状态，从词根列表移除
       state.data.roots = state.data.roots.filter(r => r.id !== item.id);
       save();
-      render();
+      renderRootsRecord();
     });
     
     node.querySelector(".del").addEventListener("click", () => {
-      deleteItem(item.id, "roots");
+      state.data.roots = state.data.roots.filter(r => r.id !== item.id);
+      save();
+      renderRootsRecord();
     });
     
     setupDragAndDrop(node, "roots", item.id);
     list.appendChild(node);
   }
-}
-
-function updateBatchCount() {
-  // 按钮文字固定为"打开链接"
 }
 
 function openBatchLinks() {
@@ -423,7 +489,7 @@ function renderKeywordsRecord() {
       // 点击取消收藏状态，从收藏关键词列表移除
       state.data.keywords = state.data.keywords.filter(k => k.id !== item.id);
       save();
-      render();
+      renderKeywordsRecord();
     });
     
     node.querySelector(".search").addEventListener("click", () => {
@@ -446,11 +512,14 @@ function renderKeywordsRecord() {
         cloverBtn.classList.add("active");
       }
       save();
-      render();
+      renderKeywordsRecord();
+      renderRootsRecord();
     });
     
     node.querySelector(".del").addEventListener("click", () => {
-      deleteItem(item.id, "keywords");
+      state.data.keywords = state.data.keywords.filter(k => k.id !== item.id);
+      save();
+      renderKeywordsRecord();
     });
     
     setupDragAndDrop(node, "keywords", item.id);
@@ -523,110 +592,6 @@ function getDragAfterElement(container, y) {
   }, { offset: Number.NEGATIVE_INFINITY }).element;
 }
 
-function renderRoots() {
-  const list = document.getElementById("rootList");
-  list.innerHTML = "";
-  
-  const tpl = document.getElementById("keywordItemTpl");
-  for (const item of state.data.roots) {
-    const node = tpl.content.firstElementChild.cloneNode(true);
-    node.querySelector(".keyword-text").textContent = item.keyword;
-    
-    // 检查是否已经是收藏关键词
-    const starBtn = node.querySelector(".star");
-    const isKeyword = state.data.keywords.find(k => k.keyword === item.keyword);
-    if (isKeyword) {
-      starBtn.classList.add("active");
-    }
-    starBtn.addEventListener("click", () => {
-      const existingKeyword = state.data.keywords.find(k => k.keyword === item.keyword);
-      if (existingKeyword) {
-        state.data.keywords = state.data.keywords.filter(k => k.keyword !== item.keyword);
-        starBtn.classList.remove("active");
-      } else {
-        state.data.keywords.push({ id: uid(), keyword: item.keyword, starred: false });
-        starBtn.classList.add("active");
-      }
-      save();
-      render();
-    });
-    
-    node.querySelector(".search").addEventListener("click", () => {
-      openGoogleTrends(item.keyword);
-    });
-    
-    // 词根栏里的条目，词根按钮始终为绿色
-    const cloverBtn = node.querySelector(".clover");
-    cloverBtn.classList.add("active");
-    cloverBtn.addEventListener("click", () => {
-      // 点击取消词根状态，从词根列表移除
-      state.data.roots = state.data.roots.filter(r => r.id !== item.id);
-      save();
-      render();
-    });
-    
-    node.querySelector(".del").addEventListener("click", () => {
-      deleteItem(item.id, "roots");
-    });
-    
-    setupDragAndDrop(node, "roots", item.id);
-    list.appendChild(node);
-  }
-}
-
-function renderKeywords() {
-  const list = document.getElementById("keywordList");
-  list.innerHTML = "";
-  
-  const tpl = document.getElementById("keywordItemTpl");
-  for (const item of state.data.keywords) {
-    const node = tpl.content.firstElementChild.cloneNode(true);
-    node.querySelector(".keyword-text").textContent = item.keyword;
-    
-    // 收藏关键词栏里的条目，收藏按钮始终为黄色
-    const starBtn = node.querySelector(".star");
-    starBtn.classList.add("active");
-    starBtn.addEventListener("click", () => {
-      // 点击取消收藏状态，从收藏关键词列表移除
-      state.data.keywords = state.data.keywords.filter(k => k.id !== item.id);
-      save();
-      render();
-    });
-    
-    node.querySelector(".search").addEventListener("click", () => {
-      openGoogleTrends(item.keyword);
-    });
-    
-    const cloverBtn = node.querySelector(".clover");
-    // 检查是否已经是词根
-    const isRoot = state.data.roots.find(r => r.keyword === item.keyword);
-    if (isRoot) {
-      cloverBtn.classList.add("active");
-    }
-    cloverBtn.addEventListener("click", () => {
-      const existingRoot = state.data.roots.find(r => r.keyword === item.keyword);
-      if (existingRoot) {
-        // 已是词根，移除
-        state.data.roots = state.data.roots.filter(r => r.keyword !== item.keyword);
-        cloverBtn.classList.remove("active");
-      } else {
-        // 不是词根，添加
-        state.data.roots.push({ id: uid(), keyword: item.keyword, starred: false });
-        cloverBtn.classList.add("active");
-      }
-      save();
-      render();
-    });
-    
-    node.querySelector(".del").addEventListener("click", () => {
-      deleteItem(item.id, "keywords");
-    });
-    
-    setupDragAndDrop(node, "keywords", item.id);
-    list.appendChild(node);
-  }
-}
-
 function renderRecords() {
   const list = document.getElementById("recordsList");
   const emptyState = document.getElementById("recordsEmpty");
@@ -646,7 +611,6 @@ function renderRecords() {
   for (const item of state.data.records) {
     const node = tpl.content.firstElementChild.cloneNode(true);
     node.querySelector(".record-keyword").textContent = item.keyword;
-    node.querySelector(".record-time").textContent = formatDate(item.time);
     
     const starBtn = node.querySelector(".star");
     // 检查是否已经是收藏关键词
@@ -666,7 +630,8 @@ function renderRecords() {
         starBtn.classList.add("active");
       }
       save();
-      render();
+      renderRecords();
+      renderKeywordsRecord();
     });
     
     node.querySelector(".open").addEventListener("click", () => {
@@ -691,11 +656,14 @@ function renderRecords() {
         cloverBtn.classList.add("active");
       }
       save();
-      render();
+      renderRecords();
+      renderRootsRecord();
     });
     
     node.querySelector(".del").addEventListener("click", () => {
-      deleteItem(item.id, "records");
+      state.data.records = state.data.records.filter(r => r.id !== item.id);
+      save();
+      renderRecords();
     });
     
     list.appendChild(node);
@@ -830,6 +798,30 @@ async function main() {
     document.getElementById("batchLinkCount").value = "5";
   });
   
+  // 批量类型标签切换
+  document.querySelectorAll(".batch-type-tab").forEach((tab) => {
+    tab.addEventListener("click", () => {
+      document.querySelectorAll(".batch-type-tab").forEach(t => t.classList.remove("active"));
+      tab.classList.add("active");
+      state.batchType = tab.dataset.type;
+      
+      // 切换显示内容
+      document.getElementById("batchSingleContent").hidden = state.batchType !== "single";
+      document.getElementById("batchGroupContent").hidden = state.batchType !== "group";
+      
+      // 隐藏输入框
+      document.getElementById("batchKeywordInput").hidden = true;
+      
+      // 更新输入框占位符
+      const inputField = document.querySelector("#batchKeywordInput .inline-input");
+      if (state.batchType === "single") {
+        inputField.placeholder = "输入词汇";
+      } else {
+        inputField.placeholder = "输入词汇组（逗号分隔，最多5个）";
+      }
+    });
+  });
+  
   // 添加分析词汇
   const batchKeywordInput = document.getElementById("batchKeywordInput");
   const batchKeywordInputField = batchKeywordInput.querySelector(".inline-input");
@@ -840,9 +832,21 @@ async function main() {
   });
   
   batchKeywordInput.querySelector(".save-inline").addEventListener("click", async () => {
-    const keyword = batchKeywordInputField.value.trim();
-    if (keyword) {
-      state.data.batchKeywords.push({ id: uid(), keyword });
+    const value = batchKeywordInputField.value.trim();
+    if (value) {
+      if (state.batchType === "single") {
+        state.data.batchKeywords.push({ id: uid(), keyword: value });
+      } else {
+        // 词汇组：解析逗号分隔的词汇
+        const keywords = value.split(/[,，]/).map(k => k.trim()).filter(k => k);
+        if (keywords.length > 5) {
+          alert("词汇组最多支持5个词汇");
+          return;
+        }
+        if (keywords.length > 0) {
+          state.data.batchKeywordGroups.push({ id: uid(), keywords });
+        }
+      }
       await save();
       batchKeywordInputField.value = "";
       batchKeywordInput.hidden = true;
@@ -855,68 +859,11 @@ async function main() {
     batchKeywordInput.hidden = true;
   });
   
-  // 添加词根
-  const rootInput = document.getElementById("rootInput");
-  const rootInputField = rootInput.querySelector(".inline-input");
-  
-  document.getElementById("addRoot").addEventListener("click", () => {
-    rootInput.hidden = false;
-    rootInputField.focus();
-  });
-  
-  rootInput.querySelector(".save-inline").addEventListener("click", async () => {
-    const keyword = rootInputField.value.trim();
-    if (keyword) {
-      state.data.roots.push({ id: uid(), keyword, starred: false });
-      await save();
-      rootInputField.value = "";
-      rootInput.hidden = true;
-      render();
-    }
-  });
-  
-  rootInput.querySelector(".cancel-inline").addEventListener("click", () => {
-    rootInputField.value = "";
-    rootInput.hidden = true;
-  });
-  
-  rootInputField.addEventListener("keydown", (e) => {
+  batchKeywordInputField.addEventListener("keydown", (e) => {
     if (e.key === "Enter") {
-      rootInput.querySelector(".save-inline").click();
+      batchKeywordInput.querySelector(".save-inline").click();
     } else if (e.key === "Escape") {
-      rootInput.querySelector(".cancel-inline").click();
-    }
-  });
-  
-  // 添加关键�?  const keywordInput = document.getElementById("keywordInput");
-  const keywordInputField = keywordInput.querySelector(".inline-input");
-  
-  document.getElementById("addKeyword").addEventListener("click", () => {
-    keywordInput.hidden = false;
-    keywordInputField.focus();
-  });
-  
-  keywordInput.querySelector(".save-inline").addEventListener("click", async () => {
-    const keyword = keywordInputField.value.trim();
-    if (keyword) {
-      state.data.keywords.push({ id: uid(), keyword, starred: false });
-      await save();
-      keywordInputField.value = "";
-      keywordInput.hidden = true;
-      render();
-    }
-  });
-  
-  keywordInput.querySelector(".cancel-inline").addEventListener("click", () => {
-    keywordInputField.value = "";
-    keywordInput.hidden = true;
-  });
-  
-  keywordInputField.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      keywordInput.querySelector(".save-inline").click();
-    } else if (e.key === "Escape") {
-      keywordInput.querySelector(".cancel-inline").click();
+      batchKeywordInput.querySelector(".cancel-inline").click();
     }
   });
   
@@ -924,11 +871,12 @@ async function main() {
     if (confirm("确定清空所有记录？")) {
       state.data.records = [];
       save();
-      render();
+      renderRecords();
     }
   });
   
-  // 词根记录页面的添加功�?  const rootInputRecord = document.getElementById("rootInputRecord");
+  // 词根记录页面的添加功能
+  const rootInputRecord = document.getElementById("rootInputRecord");
   const rootInputFieldRecord = rootInputRecord.querySelector(".inline-input");
   
   document.getElementById("addRootRecord").addEventListener("click", () => {
@@ -943,7 +891,7 @@ async function main() {
       await save();
       rootInputFieldRecord.value = "";
       rootInputRecord.hidden = true;
-      render();
+      renderRootsRecord();
     }
   });
   
@@ -960,6 +908,7 @@ async function main() {
     }
   });
   
+  // 收藏关键词页面的添加功能
   const keywordInputRecord = document.getElementById("keywordInputRecord");
   const keywordInputFieldRecord = keywordInputRecord.querySelector(".inline-input");
   
@@ -975,7 +924,7 @@ async function main() {
       await save();
       keywordInputFieldRecord.value = "";
       keywordInputRecord.hidden = true;
-      render();
+      renderKeywordsRecord();
     }
   });
   

@@ -353,7 +353,7 @@ body {
   background: var(--panel);
   border: 1px solid var(--border);
   border-radius: 8px;
-  padding: 5px 9px;
+  padding: 4px 9px;
   margin-bottom: 8px;
   display: flex;
   align-items: center;
@@ -538,7 +538,7 @@ body {
 
 .table-header {
   display: grid;
-  grid-template-columns: 2fr 1fr 120px;
+  grid-template-columns: 1fr 120px;
   gap: 16px;
   padding: 9px 16px;
   background: transparent;
@@ -550,14 +550,14 @@ body {
 
 .record-item {
   display: grid;
-  grid-template-columns: 2fr 1fr 120px;
+  grid-template-columns: 1fr 120px;
   gap: 16px;
   border: none;
   border-bottom: 1px solid var(--border);
   border-radius: 0;
   margin: 0;
   background: transparent;
-  padding: 9px 16px;
+  padding: 4px 16px;
 }
 
 .record-item:last-child {
@@ -993,4 +993,41 @@ body {
   padding: 4px 8px;
   font-size: 13px;
   color: var(--text);
+}
+
+.batch-type-tabs {
+  display: flex;
+  gap: 0;
+  margin-bottom: 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  overflow: hidden;
+}
+
+.batch-type-tab {
+  flex: 1;
+  padding: 6px 12px;
+  border: none;
+  background: var(--panel);
+  color: var(--textSecondary);
+  font-size: 13px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.batch-type-tab:not(:last-child) {
+  border-right: 1px solid var(--border);
+}
+
+.batch-type-tab:hover {
+  background: var(--hover);
+}
+
+.batch-type-tab.active {
+  background: var(--accent);
+  color: white;
+}
+
+.batch-group-keyword {
+  word-break: break-all;
 }
